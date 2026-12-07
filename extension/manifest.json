@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "criti",
+  "version": "0.1.0",
+  "description": "Explain the PR out loud before you merge it. A side panel on GitHub pull requests, talking to your own criti server.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "action": { "default_title": "criti: explain this PR" },
+  "content_scripts": [
+    { "matches": ["https://github.com/*/*/pull/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}

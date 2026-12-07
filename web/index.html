@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>criti</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>criti</h1>
+    <p class="tag">Explain the PR out loud before you merge it.</p>
+    <p id="status" class="muted"></p>
+  </header>
+
+  <main>
+    <p id="error" class="error" hidden></p>
+
+    <section id="view-locked" hidden>
+      <p>This page needs criti's token. Open the link <code>criti serve</code> printed, or run <code>criti token</code> to see it again.</p>
+    </section>
+
+    <section id="view-start" hidden>
+      <form id="start-form">
+        <label for="target">Which pull request?</label>
+        <div class="row">
+          <input id="target" name="target" placeholder="https://github.com/owner/repo/pull/123  or  owner/repo#123" autocomplete="off" required>
+          <button type="submit">Start</button>
+        </div>
+      </form>
+      <div id="recent"></div>
+      <details id="profile-box">
+        <summary>What criti knows about you</summary>
+        <div id="profile"></div>
+        <button id="profile-clear" class="quiet" type="button">Forget all of it</button>
+      </details>
+    </section>
+
+    <section id="view-study" hidden>
+      <p class="big">Reading <span class="ref"></span>.</p>
+      <p>I won't tell you what I find. You'll tell me.</p>
+      <p class="muted" id="reads"></p>
+    </section>
+
+    <section id="view-ready" hidden>
+      <p class="big">Ready for <span class="ref"></span>.</p>
+      <p>Explain it like you would to a sharp new teammate who hasn't seen the code. "I don't know" is a good answer. Say <em>let me look</em> and go check whenever you need to.</p>
+      <div class="row">
+        <button id="go-voice" type="button">Start talking</button>
+        <select id="voice-name" aria-label="Voice"></select>
+        <button id="go-text" class="quiet" type="button">Type instead</button>
+      </div>
+      <p class="muted" id="voice-note"></p>
+    </section>
+
+    <section id="view-talk" hidden>
+      <div class="talk-head">
+        <span id="talk-state" class="state">…</span>
+        <ol id="stages" class="stages"></ol>
+      </div>
+      <p id="pointer" class="pointer" hidden></p>
+      <div id="transcript" class="transcript" aria-live="polite"></div>
+      <form id="text-form" class="row" hidden>
+        <input id="text-input" placeholder="Your answer" autocomplete="off">
+        <button type="submit">Send</button>
+      </form>
+      <div class="row controls">
+        <button data-cmd="look" type="button" class="quiet">Let me look</button>
+        <button data-cmd="back" type="button" class="quiet">I'm back</button>
+        <button data-cmd="hint" type="button" class="quiet">Hint</button>
+        <button data-cmd="skip" type="button" class="quiet">Skip</button>
+        <button id="mute" type="button" class="quiet" hidden>Mute</button>
+        <button id="scores" type="button" class="quiet">Status</button>
+        <button id="stop" type="button">Stop and grade me</button>
+      </div>
+      <p id="scorecard-mini" class="muted"></p>
+    </section>
+
+    <section id="view-grading" hidden>
+      <p class="big">Writing up my notes…</p>
+      <p class="muted">This takes a minute. It reads the whole conversation against the PR.</p>
+    </section>
+
+    <section id="view-done" hidden>
+      <p class="verdict"><span id="verdict"></span> <span class="ref"></span></p>
+      <p id="verdict-why"></p>
+      <table id="scorecard"></table>
+      <div id="findings"></div>
+      <div class="row">
+        <button id="debrief" type="button">Talk it over</button>
+        <button id="debrief-end" type="button" class="quiet" hidden>Hang up</button>
+        <button id="again" type="button" class="quiet">Another PR</button>
+      </div>
+      <div id="debrief-transcript" class="transcript"></div>
+      <p class="muted" id="verdict-path"></p>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

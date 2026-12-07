@@ -1,0 +1,22 @@
+{
+  "name": "criti",
+  "version": "0.1.0",
+  "description": "Explain the PR out loud to a sharp interviewer before you merge it.",
+  "type": "module",
+  "bin": {
+    "criti": "bin/criti.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/criti.js serve",
+    "test": "node --test test/*.test.js",
+    "build:extension": "node scripts/build-extension.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.2.1",
+    "@anthropic-ai/sdk": "^1.18.0"
+  }
+}

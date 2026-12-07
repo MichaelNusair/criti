@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>criti</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <h1>criti</h1>
+    <p id="status" class="muted"></p>
+  </header>
+  <main>
+    <p id="error" class="error" hidden></p>
+
+    <section id="view-setup" hidden>
+      <label for="link">Paste the link <code>criti serve</code> printed</label>
+      <input id="link" placeholder="http://127.0.0.1:8787/#token=…" autocomplete="off">
+      <div class="row"><button id="save" type="button">Connect</button></div>
+      <p class="muted">The panel talks only to your own criti server. The link carries its token.</p>
+    </section>
+
+    <section id="view-pick" hidden>
+      <p id="pr-here" class="big"></p>
+      <div class="row"><button id="start" type="button">Interview me on this PR</button></div>
+      <p id="not-pr" class="muted" hidden>Open a pull request on GitHub, and this panel will offer to interview you on it.</p>
+    </section>
+
+    <section id="view-study" hidden>
+      <p class="big">Reading <span class="ref"></span>.</p>
+      <p>I won't tell you what I find. You'll tell me.</p>
+      <p class="muted" id="reads"></p>
+    </section>
+
+    <section id="view-ready" hidden>
+      <p class="big">Ready for <span class="ref"></span>.</p>
+      <p>Explain it like you would to a sharp new teammate. Say <em>let me look</em> whenever you need to check the code: it's right there.</p>
+      <div class="row">
+        <button id="go-voice" type="button">Start talking</button>
+        <button id="go-text" type="button" class="quiet">Type instead</button>
+      </div>
+    </section>
+
+    <section id="view-talk" hidden>
+      <div class="talk-head"><span id="talk-state" class="state">…</span><span id="stage" class="muted"></span></div>
+      <p id="pointer" class="pointer" hidden></p>
+      <div id="transcript" class="transcript" aria-live="polite"></div>
+      <form id="text-form" class="row" hidden>
+        <input id="text-input" placeholder="Your answer" autocomplete="off">
+        <button type="submit">Send</button>
+      </form>
+      <div class="row controls">
+        <button data-cmd="look" type="button" class="quiet">Let me look</button>
+        <button data-cmd="back" type="button" class="quiet">I'm back</button>
+        <button data-cmd="hint" type="button" class="quiet">Hint</button>
+        <button data-cmd="skip" type="button" class="quiet">Skip</button>
+        <button id="stop" type="button">Stop and grade me</button>
+      </div>
+    </section>
+
+    <section id="view-grading" hidden>
+      <p class="big">Writing up my notes…</p>
+    </section>
+
+    <section id="view-done" hidden>
+      <p class="verdict"><span id="verdict"></span></p>
+      <p id="verdict-why"></p>
+      <table id="scorecard"></table>
+      <div class="row">
+        <button id="debrief" type="button">Talk it over</button>
+        <button id="debrief-end" type="button" class="quiet" hidden>Hang up</button>
+        <button id="full" type="button" class="quiet">Full verdict</button>
+      </div>
+      <div id="debrief-transcript" class="transcript"></div>
+    </section>
+
+    <p class="foot"><a href="#" id="settings">Change server</a></p>
+  </main>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
