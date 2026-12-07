@@ -1,0 +1,10 @@
+header, main { max-width: none; padding: 0 14px; }
+header { padding-top: 14px; }
+h1 { font-size: 20px; }
+.big { font-size: 18px; margin: 18px 0 4px; }
+.transcript { max-height: 55vh; }
+.line .who { flex-basis: 38px; }
+#link { width: 100%; }
+.foot { margin: 28px 0 12px; font-size: 13px; }
+.foot a { color: var(--muted); }
+th { width: 110px; }
