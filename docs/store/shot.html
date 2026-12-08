@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:1280px;height:800px;overflow:hidden;font:14px/1.5 system-ui,sans-serif;background:#f6f8fa;color:#1f2328}
+.wrap{display:flex;height:800px}
+.page{flex:1;display:flex;flex-direction:column}
+.bar{height:44px;background:#fff;border-bottom:1px solid #d0d7de;display:flex;align-items:center;padding:0 16px;gap:10px;color:#57606a}
+.url{flex:1;background:#eef1f4;border-radius:16px;padding:5px 14px;font-size:13px}
+.pr{padding:18px 24px}
+
+.pr .meta{color:#57606a;margin:4px 0 14px}
+.badge{background:#1f883d;color:#fff;border-radius:12px;padding:2px 10px;font-size:12px;margin-right:6px}
+.file{background:#fff;border:1px solid #d0d7de;border-radius:6px;margin-bottom:14px;overflow:hidden}
+.file.on{outline:3px solid #2f5d50;outline-offset:2px}
+.fh{background:#f6f8fa;border-bottom:1px solid #d0d7de;padding:8px 12px;font:12px ui-monospace,monospace}
+pre{margin:0;font:12px/1.6 ui-monospace,monospace}
+pre span{display:block;padding:0 12px;white-space:pre}
+.a{background:#e6ffec}.d{background:#ffebe9}
+.panel{width:400px;border-left:1px solid #d0d7de;background:#fbfaf7;height:800px;overflow:hidden}
+</style>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="sidepanel.css">
+<style>:root{color-scheme:light}.pr h2{margin:0;font-size:24px;font-weight:600;text-transform:none;letter-spacing:0;color:#1f2328}.page{background:#fff}.file .fh{font-weight:400}</style>
+</head><body><div class="wrap">
+<div class="page">
+ <div class="bar">← → ⟳ <div class="url">github.com/acme/payments/pull/482/files</div></div>
+ <div class="pr">
+  <h2>Retry failed webhooks with backoff #482</h2>
+  <div class="meta"><span class="badge">Open</span> wants to merge 3 commits into main</div>
+  <div class="file"><div class="fh">src/webhooks/dispatch.ts</div><pre><span>  export async function dispatch(event: WebhookEvent) {</span><span class="d">-   await send(event);</span><span class="a">+   await withRetry(() =&gt; send(event), { attempts: 5 });</span><span>  }</span></pre></div>
+  <div class="file on"><div class="fh">src/webhooks/retry.ts</div><pre><span class="a">+ export async function withRetry&lt;T&gt;(fn: () =&gt; Promise&lt;T&gt;, opts: RetryOpts) {</span><span class="a">+   for (let i = 0; ; i++) {</span><span class="a">+     try { return await fn(); }</span><span class="a">+     catch (err) {</span><span class="a">+       if (i + 1 &gt;= opts.attempts || !isRetryable(err)) throw err;</span><span class="a">+       await sleep(Math.min(30_000, 2 ** i * 500) + jitter());</span><span class="a">+     }</span><span class="a">+   }</span><span class="a">+ }</span></pre></div>
+  <div class="file"><div class="fh">src/webhooks/retry.test.ts</div><pre><span class="a">+ test('gives up after five attempts', async () =&gt; { … });</span><span class="a">+ test('does not retry a 4xx', async () =&gt; { … });</span></pre></div>
+ </div>
+</div>
+<div class="panel">
+ <header><h1>criti</h1><p class="muted">voice: gpt-realtime</p></header>
+ <main><section>
+  <div class="talk-head"><span class="state" data-state="listening">Listening</span><span class="muted">How · 2 of 5</span></div>
+  <p class="pointer">Looking at <code>src/webhooks/retry.ts</code></p>
+  <div class="transcript">
+   <p class="line"><span class="who">criti</span><span class="text">So what does this PR change, in one sentence?</span></p>
+   <p class="line you"><span class="who">you</span><span class="text">Webhook sends that fail now retry up to five times with exponential backoff.</span></p>
+   <p class="line"><span class="who">criti</span><span class="text">Walk me through retry.ts. Which failures does it retry, and which does it give up on straight away?</span></p>
+   <p class="line you"><span class="who">you</span><span class="text">Timeouts and 5xx retry. A 4xx means the receiver rejected it, so it throws at once…</span></p>
+   <p class="line"><span class="who">criti</span><span class="text">And if the receiver is down for an hour, what happens to the events behind this one?</span></p>
+  </div>
+  <div class="row controls">
+   <button class="quiet">Let me look</button><button class="quiet">Hint</button><button class="quiet">Skip</button><button>Stop and grade me</button>
+  </div>
+ </section></main>
+</div>
+</div></body></html>
