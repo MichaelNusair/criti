@@ -10,7 +10,8 @@ const { decide } = await import('../src/rubric.js');
 const { parseTarget, repoFromRemote } = await import('../src/target.js');
 const { createEngine, publicView } = await import('../src/sessions.js');
 const { createApp, loadToken } = await import('../src/server.js');
-const { mintVoice, interviewInstructions } = await import('../src/voice.js');
+const mintVoiceModule = await import('../src/voice.js');
+const { mintVoice, interviewInstructions } = mintVoiceModule;
 const { normalizeSteer, STEER_SCHEMA, earlyFields } = await import('../src/interviewer.js');
 const { GRADE_SCHEMA } = await import('../src/grader.js');
 const { parseBriefing, studyArgs } = await import('../src/study.js');
@@ -280,4 +281,100 @@ test('the page uses only relative URLs, so it works behind a path prefix', () =>
     const text = readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /(href|src)="\/|fetch\(['"`]\/|['"`]\/api\//, f);
   }
+});
+
+test('with accounts, each caller gets their own engine, and paths can be hidden', async () => {
+  const homes = { ann: mkdtempSync(join(tmpdir(), 'criti-ann-')), bob: mkdtempSync(join(tmpdir(), 'criti-bob-')) };
+  const engines = Object.fromEntries(Object.entries(homes).map(([who, dir]) => [who, createEngine({
+    brain: fakeBrain([steer()], GRADED),
+    home: () => dir,
+    resolve: async () => TARGET,
+    checkoutFor: async () => null,
+    study: async () => ({ briefing: BRIEFING, ...parseBriefing(BRIEFING) }),
+  })]));
+  const app = createApp({
+    auth: { kind: 'github', signIn: '/auth/github/start' },
+    authenticate: (req) => {
+      const who = req.headers['x-criti-token'];
+      return engines[who] ? { engine: engines[who], account: { login: who }, hidePaths: true } : null;
+    },
+    brainInfo: { provider: 'fake', model: 'fake' },
+    provider: () => null,
+  });
+  const server = createServer(app).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const health = await (await fetch(`${url}/api/health`)).json();
+    assert.equal(health.auth.signIn, '/auth/github/start');
+    const locked = await fetch(`${url}/api/status`, { headers: { 'x-criti-token': 'eve' } });
+    assert.equal(locked.status, 401);
+    assert.match((await locked.json()).error, /signed out/);
+
+    const ann = { 'x-criti-token': 'ann', 'Content-Type': 'application/json' };
+    const created = await (await fetch(`${url}/api/sessions`, { method: 'POST', headers: ann, body: '{"target":"acme/shop#42"}' })).json();
+    const status = await (await fetch(`${url}/api/status`, { headers: ann })).json();
+    assert.equal(status.account.login, 'ann');
+    assert.equal((await fetch(`${url}/api/sessions/${created.id}`, { headers: { 'x-criti-token': 'bob' } })).status, 404);
+    assert.equal((await (await fetch(`${url}/api/sessions`, { headers: { 'x-criti-token': 'bob' } })).json()).length, 0);
+    assert.ok(statSync(join(homes.ann, 'sessions', `${created.id}.json`)));
+  } finally { server.close(); }
+});
+
+test('a profile lives in the home it is given', async () => {
+  const { saveProfile, loadProfile: load, EMPTY_PROFILE } = await import('../src/profile.js');
+  const dir = mkdtempSync(join(tmpdir(), 'criti-home-'));
+  await saveProfile({ ...EMPTY_PROFILE, style: 'terse', history: [{}] }, dir);
+  assert.equal((await load(dir)).style, 'terse');
+  assert.equal((await load()).style === 'terse', false);
+});
+
+test('a voice budget is per account and refunds a failed mint', () => {
+  const { voiceBudget } = mintVoiceModule;
+  const a = voiceBudget(1); const b = voiceBudget(1);
+  const refund = a();
+  assert.throws(() => a(), /limit is 1/);
+  b();                                   // another account's budget is untouched
+  refund();
+  a();
+});
+
+test('the study can only fetch from origin and clone from GitHub', () => {
+  const args = studyArgs('/cache/ann');
+  assert.ok(args.includes('/cache/ann'));
+  const bash = args.filter((a) => a.startsWith('Bash(git fetch') || a.startsWith('Bash(git clone'));
+  assert.deepEqual(bash, ['Bash(git fetch)', 'Bash(git fetch origin:*)']);    // no clone: criti clones
+});
+
+test('criti makes the clone itself, with fixed arguments, or fetches into it', async () => {
+  const { cacheClone } = await import('../src/study.js');
+  const cacheDir = mkdtempSync(join(tmpdir(), 'criti-cache-'));
+  const calls = [];
+  const run = async (cmd, args) => { calls.push([cmd, ...args]); };
+  assert.equal(await cacheClone('acme/shop', { cacheDir, run }), join(cacheDir, 'acme-shop'));
+  const clone = calls[0];
+  assert.ok(clone.includes('--no-checkout') && clone.includes('--filter=blob:none'));
+  assert.equal(clone.at(-2), 'https://github.com/acme/shop.git');
+  assert.ok(clone.includes('core.hooksPath=/dev/null'));
+  assert.equal(await cacheClone('acme/../etc', { cacheDir, run }), null);
+  assert.equal(await cacheClone('x/--upload-pack=sh', { cacheDir, run }), null);
+  assert.equal(calls.length, 1);
+  const { mkdirSync: mk } = await import('node:fs');
+  mk(join(cacheDir, 'acme-shop', '.git'), { recursive: true });
+  calls.length = 0;
+  await cacheClone('acme/shop', { cacheDir, run });
+  assert.deepEqual(calls[0].slice(-4), ['-C', join(cacheDir, 'acme-shop'), 'fetch', '--quiet', 'origin'].slice(-4));
+  assert.equal(await cacheClone('acme/shop', { cacheDir, run: async () => { throw new Error('no access'); } }), null);
+});
+
+test('a study can run through a launcher, with its own environment and cache', async () => {
+  const { study } = await import('../src/study.js');
+  const cacheDir = mkdtempSync(join(tmpdir(), 'criti-cache-'));
+  // Stands in for a sandbox launcher: echoes what it was given as the briefing.
+  const fake = "let i='';process.stdin.on('data',d=>i+=d).on('end',()=>{const a=process.argv.slice(1);"
+    + "console.log(JSON.stringify({type:'result',result:'RISK TIER: high\\n'+JSON.stringify({token:process.env.GH_TOKEN,cwd:process.cwd(),addDir:a[a.indexOf('--add-dir')+1],prompt:i.length>0})}))})";
+  const { briefing, riskTier } = await study(TARGET, { bin: process.execPath, binArgs: ['-e', fake, '--'], env: { GH_TOKEN: 'gho_ann' }, cacheDir, clone: async () => null });
+  const seen = JSON.parse(briefing.split('\n')[1]);
+  assert.equal(riskTier, 'high');
+  assert.deepEqual(seen, { token: 'gho_ann', cwd: cacheDir, addDir: cacheDir, prompt: true });
 });

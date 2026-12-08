@@ -33,9 +33,10 @@ last one the store accepted.
 > checked, and points the diff at the file it is asking about. When you stop, it
 > grades the explanation and talks it over with you.
 >
-> The panel talks only to a criti server you run yourself
-> (https://github.com/MichaelNusair/criti). Paste the link `criti serve` prints,
-> and you're connected. No account, no tracking.
+> Sign in with GitHub to use criti cloud, the hosted criti
+> (https://criti.strikelabs.tech), or connect it to a criti server you run
+> yourself (https://github.com/MichaelNusair/criti) by pasting the link
+> `criti serve` prints. No tracking.
 
 **Category:** Developer Tools
 **Language:** English
@@ -58,25 +59,27 @@ last one the store accepted.
 | Permission | Justification |
 | --- | --- |
 | `sidePanel` | The whole interface is a side panel beside the pull request. |
-| `storage` | Saves the link to the user's own criti server and the session for each PR, on the device. |
+| `storage` | Saves the address and access token of the criti server the user connected (criti cloud or their own), and the session for each PR, on the device. |
+| `identity` | "Sign in with GitHub" for criti cloud: `launchWebAuthFlow` opens GitHub's sign-in and receives criti cloud's token at the extension's own redirect address. |
 | `tabs` | Reads the active tab's URL to see which pull request the user is on, and to follow them when they switch tabs. |
 | Host `http://127.0.0.1/*`, `http://localhost/*` | The user's criti server usually runs on their own machine; the panel calls its API there. |
-| Optional host `https://*/*` | Requested at run time, for one origin only, when the user's criti server is on a remote HTTPS address (a dev VM or a proxy). Never requested otherwise. |
+| Optional host `https://*/*` | Requested at run time, for one origin only: `https://criti.strikelabs.tech` when the user signs in to criti cloud, or the user's own server when it is on a remote HTTPS address (a dev VM or a proxy). Never requested otherwise. |
 | Content script on `https://github.com/*/*/pull/*` | Scrolls the diff to the file the interviewer asks about and outlines it. It reads nothing from the page. |
 
 **Remote code:** No. All JavaScript ships in the package.
 
 **Data usage:** tick what the extension handles:
 
-- Authentication information: the access token for the user's own server.
-- Website content: the pull request URL, sent to the user's own server.
-- Personal communications: the user's spoken or typed answers, sent to their
-  server and their configured voice provider.
+- Authentication information: the access token for criti cloud or the user's own server.
+- Website content: the pull request URL, sent to that server.
+- Personal communications: the user's spoken or typed answers, sent to that
+  server and its voice provider.
 
 Then certify all three statements: data is not sold, not used for unrelated
 purposes, and not used for creditworthiness or lending.
 
-**Privacy policy URL:** the public URL of `PRIVACY.md`.
+**Privacy policy URL:** the public URL of `PRIVACY.md`, which links criti
+cloud's own notice at https://criti.strikelabs.tech/privacy.
 
 ## Visibility
 

@@ -30,16 +30,41 @@ function show(name) {
 function fail(message) { const e = $('#error'); e.textContent = message; e.hidden = false; }
 function setRef(session) { for (const r of document.querySelectorAll('.ref')) r.textContent = session.target.ref; }
 
+/**
+ * No token yet. A local server wants the link it printed; a hosted one (whose
+ * health says `auth.kind: 'github'`) offers its sign-in link instead.
+ */
+async function locked() {
+  show('locked');
+  const health = await api.health().catch(() => null);
+  if (health?.auth?.signIn) {
+    $('#locked-token').hidden = true;
+    $('#locked-signin').hidden = false;
+    $('#sign-in').href = health.auth.signIn;
+  }
+}
+
 async function boot() {
-  if (!token) { show('locked'); return; }
+  if (!token) { locked(); return; }
   try {
     status = await api.status();
   } catch (err) {
-    if (err.status === 401) { localStorage.removeItem('criti-token'); show('locked'); return; }
+    if (err.status === 401) { localStorage.removeItem('criti-token'); locked(); return; }
     fail(err.message);
     return;
   }
   $('#status').textContent = `Claude on ${status.brain.provider} · ${status.voice.configured ? `voice: ${status.voice.model}` : 'text only'} · ${status.profile.interviews} earlier interview(s)`;
+  if (status.account) {
+    $('#account').hidden = false;
+    $('#account-name').textContent = status.account.login;
+    $('#sign-out').hidden = !status.account.signOut;
+    $('#sign-out').onclick = async (e) => {
+      e.preventDefault();
+      await fetch(status.account.signOut, { method: 'POST', headers: { 'x-criti-token': token } }).catch(() => {});
+      localStorage.removeItem('criti-token');
+      location.replace(location.pathname);
+    };
+  }
   const select = $('#voice-name');
   for (const v of status.voice.voices || []) select.append(new Option(v, v, false, v === (localStorage.getItem('criti-voice') || 'cedar')));
   select.hidden = !status.voice.configured;
@@ -267,7 +292,7 @@ function renderDone(s) {
   section('Suspected bugs in the PR', r.suspected_bugs, (x) => `[${x.confidence}] ${x.bug} (${x.where})`);
   f.append(el('h2', 'Is the PR itself fit to merge?'), el('p', r.pr_note));
   section('Before you merge', r.next_steps, (x) => x);
-  $('#verdict-path').textContent = `Saved to ${s.verdictPath}. The verdict is for head ${s.target.headSha.slice(0, 10)} only.`;
+  $('#verdict-path').textContent = `${s.verdictPath ? `Saved to ${s.verdictPath}. ` : ''}The verdict is for head ${s.target.headSha.slice(0, 10)} only.`;
   $('#debrief').hidden = !status?.voice.configured;
   $('#debrief-transcript').replaceChildren();
 }

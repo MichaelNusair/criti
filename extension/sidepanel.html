@@ -15,10 +15,16 @@
     <p id="error" class="error" hidden></p>
 
     <section id="view-setup" hidden>
-      <label for="link">Paste the link <code>criti serve</code> printed</label>
-      <input id="link" placeholder="http://127.0.0.1:8787/#token=…" autocomplete="off">
-      <div class="row"><button id="save" type="button">Connect</button></div>
-      <p class="muted">The panel talks only to your own criti server. The link carries its token.</p>
+      <p>Use criti cloud, the hosted criti, or a criti server you run yourself.</p>
+      <div class="row"><button id="cloud" type="button">Sign in with GitHub</button></div>
+      <p class="muted">criti cloud reads the pull requests you point it at, read-only, and nothing else.</p>
+      <details id="own-server">
+        <summary>Use your own server</summary>
+        <label for="link">Paste the link <code>criti serve</code> printed</label>
+        <input id="link" placeholder="http://127.0.0.1:8787/#token=…" autocomplete="off">
+        <div class="row"><button id="save" type="button">Connect</button></div>
+        <p class="muted">The link carries the server's token.</p>
+      </details>
     </section>
 
     <section id="view-pick" hidden>
@@ -75,7 +81,7 @@
       <div id="debrief-transcript" class="transcript"></div>
     </section>
 
-    <p class="foot"><a href="#" id="settings">Change server</a></p>
+    <p class="foot"><a href="#" id="settings">Change server</a> <a href="#" id="sign-out" hidden>Sign out</a></p>
   </main>
   <script type="module" src="sidepanel.js"></script>
 </body>

@@ -17,8 +17,10 @@ thorough and concrete — vague notes make for vague questions.
   If the current directory is not the PR's repository, use `gh pr diff -R`,
   `gh pr view -R`, and `gh api repos/{owner}/{repo}/contents/{path}?ref={sha}`;
   if you need the whole tree, keep one partial clone per repo at
-  `~/.claude/criti/cache/<owner>-<repo>` (`git clone --filter=blob:none`, or
-  `git fetch` if it already exists) and clone nowhere else.
+  `~/.claude/criti/cache/<owner>-<repo>`
+  (`git clone --filter=blob:none https://github.com/<owner>/<repo> ~/.claude/criti/cache/<owner>-<repo>`,
+  with no other options, or `git fetch` inside it if it already exists) and
+  clone nowhere else. (criti's own server makes this clone for you.)
 - Do not run the test suite or build. Read CI results instead
   (`gh pr checks`, `gh run view`).
 - Cite `path:line` for every claim about code.

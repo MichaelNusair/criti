@@ -9,6 +9,8 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const VIEWS = ['setup', 'pick', 'study', 'ready', 'talk', 'grading', 'done'];
 const DIMS = { what: 'What', how: 'How', consequences: 'Consequences', adversarial: 'Adversarial', diligence: 'Diligence' };
 const PR = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/;
+/** criti cloud: the hosted server. The app lives under app/, sign-in under auth/. */
+const CLOUD = 'https://criti.strikelabs.tech/';
 
 let server = null;       // { base, token }
 let api = null;
@@ -41,12 +43,13 @@ async function connect() {
   try {
     status = await api.status();
   } catch (err) {
-    fail(`Could not reach criti at ${server.base}: ${err.message}`);
+    fail(err.status === 401 ? err.message : `Could not reach criti at ${server.base}: ${err.message}`);
     show('setup');
-    $('#link').value = `${server.base}#token=${server.token}`;
+    if (!server.base.startsWith(CLOUD)) { $('#link').value = `${server.base}#token=${server.token}`; $('#own-server').open = true; }
     return;
   }
-  $('#status').textContent = status.voice.configured ? `voice: ${status.voice.model}` : 'text only';
+  $('#status').textContent = [status.account?.login, status.voice.configured ? `voice: ${status.voice.model}` : 'text only'].filter(Boolean).join(' · ');
+  $('#sign-out').hidden = !status.account?.signOut;
   $('#go-voice').hidden = !status.voice.configured;
   await followTab();
 }
@@ -63,7 +66,41 @@ $('#save').onclick = async () => {
     connect();
   } catch (err) { fail(err.message); }
 };
-$('#settings').onclick = (e) => { e.preventDefault(); show('setup'); if (server) $('#link').value = `${server.base}#token=${server.token}`; };
+/**
+ * Sign in to criti cloud: GitHub's sign-in in a popup, which ends on this
+ * extension's own chromiumapp.org address with the token in the fragment.
+ */
+$('#cloud').onclick = async () => {
+  try {
+    const origin = new URL(CLOUD).origin;
+    const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
+    if (!granted) throw new Error(`criti needs permission to talk to ${origin}.`);
+    const redirect = chrome.identity.getRedirectURL('criti');
+    const back = await chrome.identity.launchWebAuthFlow({
+      url: `${CLOUD}auth/github/start?redirect=${encodeURIComponent(redirect)}`, interactive: true,
+    });
+    const token = new URLSearchParams(new URL(back).hash.slice(1)).get('token');
+    if (!token) throw new Error('Sign-in did not finish. Try again.');
+    await store({ server: { base: `${CLOUD}app/`, token } });
+    connect();
+  } catch (err) { fail(err.message); }
+};
+$('#sign-out').onclick = async (e) => {
+  e.preventDefault();
+  if (status?.account?.signOut) {
+    await fetch(new URL(status.account.signOut, server.base), { method: 'POST', headers: { 'x-criti-token': server.token } }).catch(() => {});
+  }
+  await chrome.storage.local.remove(['server', 'sessions']);
+  server = null; api = null; status = null;
+  $('#status').textContent = '';
+  $('#sign-out').hidden = true;
+  show('setup');
+};
+$('#settings').onclick = (e) => {
+  e.preventDefault();
+  show('setup');
+  if (server && !server.base.startsWith(CLOUD)) { $('#link').value = `${server.base}#token=${server.token}`; $('#own-server').open = true; }
+};
 
 /** Which PR the current tab is on, and whether there is a session for it already. */
 async function followTab() {
