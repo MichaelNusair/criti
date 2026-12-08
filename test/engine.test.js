@@ -343,7 +343,7 @@ test('the study can only fetch from origin and clone from GitHub', () => {
   const args = studyArgs('/cache/ann');
   assert.ok(args.includes('/cache/ann'));
   const bash = args.filter((a) => a.startsWith('Bash(git fetch') || a.startsWith('Bash(git clone'));
-  assert.deepEqual(bash, ['Bash(git fetch)', 'Bash(git fetch origin:*)', 'Bash(git clone --filter=blob:none https://github.com/:*)']);
+  assert.deepEqual(bash, ['Bash(git fetch)', 'Bash(git fetch origin:*)', 'Bash(git clone --filter=blob:none https://github.com/*)']);
 });
 
 test('a study can run through a launcher, with its own environment and cache', async () => {
