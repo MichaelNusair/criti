@@ -38,4 +38,5 @@ Removing the extension deletes everything it saved in Chrome. Interview records 
 
 ## Contact
 
-Questions: open an issue at https://github.com/MichaelNusair/criti/issues.
+Questions: email michael@michaelnusair.site, or open an issue at
+https://github.com/MichaelNusair/criti/issues.
