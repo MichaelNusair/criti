@@ -106,6 +106,9 @@ In Chrome: `chrome://extensions` → Developer mode → Load unpacked →
 `criti serve` printed. The first time you talk, Chrome asks for the microphone
 in a tab, because side panels can't ask themselves.
 
+To publish it to the Chrome Web Store, see
+[docs/chrome-web-store.md](docs/chrome-web-store.md).
+
 ### The Claude Code skill
 
 `/criti`, `/criti 123`, or `/criti <PR URL>` in any repository. During the
