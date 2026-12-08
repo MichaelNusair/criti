@@ -114,26 +114,34 @@ export class VoiceError extends Error {
   constructor(message, status = 500) { super(message); this.status = status; }
 }
 
-/** Sessions minted today: the spending guard, since a session's length is not bounded server-side. */
-const budget = { day: '', count: 0 };
-export function reserveVoice(limit = Number(process.env.CRITI_VOICE_DAILY || 30), now = Date.now()) {
-  const day = new Date(now).toISOString().slice(0, 10);
-  if (budget.day !== day) Object.assign(budget, { day, count: 0 });
-  if (budget.count >= limit) throw new VoiceError(`That is ${budget.count} voice sessions today, and the limit is ${limit} (CRITI_VOICE_DAILY).`, 429);
-  budget.count += 1;
-  return () => { budget.count = Math.max(0, budget.count - 1); };
+/**
+ * Sessions minted today: the spending guard, since a session's length is not
+ * bounded server-side. Returns a refund for a mint that failed. A server with
+ * several accounts makes one budget per account.
+ */
+export function voiceBudget(limit = () => Number(process.env.CRITI_VOICE_DAILY || 30)) {
+  const budget = { day: '', count: 0 };
+  return function reserve(now = Date.now()) {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const max = typeof limit === 'function' ? limit() : limit;
+    if (budget.day !== day) Object.assign(budget, { day, count: 0 });
+    if (budget.count >= max) throw new VoiceError(`That is ${budget.count} voice sessions today, and the limit is ${max}.`, 429);
+    budget.count += 1;
+    return () => { budget.count = Math.max(0, budget.count - 1); };
+  };
 }
+export const reserveVoice = voiceBudget();
 
 /**
  * Mint a client secret for one conversation. `mode` is 'interview' or 'debrief'.
  * In an interview the model never replies on its own (`create_response: false`):
  * the browser asks it to, once Claude has chosen the line.
  */
-export async function mintVoice(session, { mode, voice }, { provider = voiceProvider(), fetchImpl = fetch } = {}) {
+export async function mintVoice(session, { mode, voice }, { provider = voiceProvider(), fetchImpl = fetch, reserve = reserveVoice, minutes: maxMinutes } = {}) {
   if (!provider) throw new VoiceError(NO_VOICE, 503);
   const chosen = VOICES.includes(String(voice || '').toLowerCase()) ? voice.toLowerCase() : (process.env.CRITI_VOICE || 'cedar');
   const interview = mode !== 'debrief';
-  const minutes = Number(process.env.CRITI_VOICE_MINUTES || 30);
+  const minutes = maxMinutes || Number(process.env.CRITI_VOICE_MINUTES || 30);
 
   const body = {
     expires_after: { anchor: 'created_at', seconds: SECRET_SECONDS },
@@ -156,7 +164,7 @@ export async function mintVoice(session, { mode, voice }, { provider = voiceProv
     },
   };
 
-  const refund = reserveVoice();
+  const refund = reserve();
   let res;
   try {
     res = await fetchImpl(provider.secretsUrl, {

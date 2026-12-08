@@ -9,6 +9,10 @@
  *
  * All page URLs are relative, so the app also works behind a path prefix, such as
  * code-server's `/proxy/<port>/`.
+ *
+ * A hosted server with accounts uses the same app: it passes `authenticate`, which
+ * turns a request into that account's own engine (or null), and `auth`, which
+ * tells the page how to sign in. Every route below then acts on that engine only.
  */
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -18,7 +22,6 @@ import { ROOT, critiHome } from './paths.js';
 import { createEngine, publicView, SessionError } from './sessions.js';
 import { TargetError } from './target.js';
 import { mintVoice, voiceProvider, NO_VOICE, VoiceError, VOICES } from './voice.js';
-import { loadProfile, clearProfile } from './profile.js';
 
 const STATIC = {
   '/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js', '/client.js': 'client.js', '/style.css': 'style.css',
@@ -53,7 +56,22 @@ async function body(req, limit = 64 * 1024) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new SessionError('Request body is not JSON.'); }
 }
 
-export function createApp({ engine, token, brainInfo, provider = () => voiceProvider(), mint = mintVoice, voiceCheck = { ok: true } }) {
+/**
+ * The request handler.
+ *
+ * Locally: `engine` and `token`. With accounts: `authenticate(req)`, resolving to
+ * `{ engine, account?, mint?, limits?, hidePaths? }` for a signed-in caller or
+ * null, and `auth` (`{ kind, signIn }`), which `/api/health` hands the page so it
+ * can offer a sign-in link instead of asking for a token.
+ */
+export function createApp({
+  engine, token, authenticate, auth = { kind: 'token' },
+  brainInfo, provider = () => voiceProvider(), mint = mintVoice, voiceCheck = { ok: true },
+}) {
+  authenticate ||= (req) => (same(req.headers['x-criti-token'], token) ? { engine } : null);
+  const locked = auth.kind === 'token'
+    ? 'Missing or wrong criti token. Open the link criti printed when it started.'
+    : 'You are signed out. Sign in again.';
   return async function handle(req, res) {
     const url = new URL(req.url, 'http://local');
     const path = url.pathname;
@@ -86,34 +104,39 @@ export function createApp({ engine, token, brainInfo, provider = () => voiceProv
         return;
       }
 
-      if (path === '/api/health') { send(200, { ok: true }); return; }
-      if (!same(req.headers['x-criti-token'], token)) {
-        send(401, { error: 'Missing or wrong criti token. Open the link criti printed when it started.' });
-        return;
-      }
+      if (path === '/api/health') { send(200, { ok: true, auth }); return; }
+      const ctx = await authenticate(req);
+      if (!ctx) { send(401, { error: locked }); return; }
+      const { engine } = ctx;
+      const view = (s) => {
+        const v = publicView(s);
+        return ctx.hidePaths ? { ...v, verdictPath: null } : v;
+      };
 
       if (path === '/api/status' && req.method === 'GET') {
         const p = provider();
-        const profile = await loadProfile();
+        const profile = await engine.profile();
         send(200, {
           brain: brainInfo,
           voice: p && voiceCheck.ok ? { configured: true, provider: p.kind, model: p.model, voices: VOICES }
             : { configured: false, reason: p ? voiceCheck.reason : NO_VOICE },
           profile: { interviews: profile.history.length },
+          account: ctx.account || null,
+          limits: ctx.limits || null,
         });
         return;
       }
 
       if (path === '/api/profile') {
-        if (req.method === 'GET') { send(200, await loadProfile()); return; }
-        if (req.method === 'DELETE') { await clearProfile(); send(200, { cleared: true }); return; }
+        if (req.method === 'GET') { send(200, await engine.profile()); return; }
+        if (req.method === 'DELETE') { await engine.clearProfile(); send(200, { cleared: true }); return; }
       }
 
       if (path === '/api/sessions') {
-        if (req.method === 'GET') { send(200, await engine.list()); return; }
+        if (req.method === 'GET') { send(200, (await engine.list()).map((v) => (ctx.hidePaths ? { ...v, verdictPath: null } : v))); return; }
         if (req.method === 'POST') {
           const { target } = await body(req);
-          send(201, publicView(await engine.create(target)));
+          send(201, view(await engine.create(target)));
           return;
         }
       }
@@ -121,7 +144,7 @@ export function createApp({ engine, token, brainInfo, provider = () => voiceProv
       const m = path.match(/^\/api\/sessions\/([a-z0-9]{12})(?:\/([a-z]+))?$/);
       if (m) {
         const [, id, action] = m;
-        if (!action && req.method === 'GET') { send(200, publicView(await engine.get(id))); return; }
+        if (!action && req.method === 'GET') { send(200, view(await engine.get(id))); return; }
         if (action === 'scores' && req.method === 'GET') {
           const s = await engine.get(id);
           send(200, { stage: s.notes?.stage || null, scores: s.notes?.scores || null });
@@ -133,13 +156,13 @@ export function createApp({ engine, token, brainInfo, provider = () => voiceProv
           if (action === 'answer') { send(200, await engine.answer(id, b.text)); return; }
           if (action === 'command') { send(200, await engine.command(id, String(b.cmd || ''))); return; }
           if (action === 'spoke') { await engine.spoke(id, b.text); send(200, { ok: true }); return; }
-          if (action === 'finish') { send(200, publicView(await engine.finish(id))); return; }
+          if (action === 'finish') { send(200, view(await engine.finish(id))); return; }
           if (action === 'voice') {
             const s = await engine.get(id);
             const mode = b.mode === 'debrief' ? 'debrief' : 'interview';
             if (mode === 'debrief' && s.status !== 'done') throw new SessionError('The debrief comes after the verdict.', 409);
             if (mode === 'interview' && !['ready', 'interviewing'].includes(s.status)) throw new SessionError(`This session is ${s.status}.`, 409);
-            send(200, await mint(s, { mode, voice: b.voice }));
+            send(200, await (ctx.mint || mint)(s, { mode, voice: b.voice }));
             return;
           }
         }

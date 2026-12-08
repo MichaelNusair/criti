@@ -29,6 +29,7 @@ export function createApi(base, token) {
     return json;
   }
   return {
+    health: () => call('GET', 'health'),
     status: () => call('GET', 'status'),
     sessions: () => call('GET', 'sessions'),
     create: (target) => call('POST', 'sessions', { target }),

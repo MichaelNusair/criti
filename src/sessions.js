@@ -19,7 +19,7 @@ import { resolveTarget, findCheckout } from './target.js';
 import { study as runStudy } from './study.js';
 import { steer, steerSystem, openingLine, STAGES } from './interviewer.js';
 import { grade, verdictMarkdown } from './grader.js';
-import { loadProfile, saveProfile, updatedProfile } from './profile.js';
+import { loadProfile, saveProfile, clearProfile, updatedProfile } from './profile.js';
 import { DIMENSIONS } from './rubric.js';
 
 export class SessionError extends Error {
@@ -28,6 +28,11 @@ export class SessionError extends Error {
 
 const STAGE_DIMENSION = Object.fromEntries(STAGES.map((s, i) => [s, DIMENSIONS[i]]));
 
+/**
+ * One person's sessions. `home()` is where they are kept; a server with several
+ * accounts makes one engine per account, each with its own home, study and
+ * resolver (so each reads GitHub as that person).
+ */
 export function createEngine({ brain, study = runStudy, resolve = resolveTarget, checkoutFor = findCheckout, home = critiHome } = {}) {
   const sessions = new Map();
   const dir = () => join(home(), 'sessions');
@@ -103,7 +108,7 @@ export function createEngine({ brain, study = runStudy, resolve = resolveTarget,
     await persist(s);
     // While they think about the first answer, write the cached prefix, so the
     // first real turn does not pay for it.
-    loadProfile().then((p) => brain.warm?.(steerSystem(s, p)));
+    loadProfile(home()).then((p) => brain.warm?.(steerSystem(s, p)));
     return { action: 'ask', line, stage: 'What', point_at: '', seq: s.seq };
   }
 
@@ -119,7 +124,7 @@ export function createEngine({ brain, study = runStudy, resolve = resolveTarget,
 
   async function next(s, seq) {
     await tails.get(s.id);
-    const profile = await loadProfile();
+    const profile = await loadProfile(home());
     return new Promise((resolvePromise, reject) => {
       let answered = false;
       const tail = steer(brain, s, profile, {
@@ -184,7 +189,7 @@ export function createEngine({ brain, study = runStudy, resolve = resolveTarget,
     s.status = 'grading';
     await persist(s);
     try {
-      const profile = await loadProfile();
+      const profile = await loadProfile(home());
       const result = await grade(brain, s, profile);
       s.result = result;
       s.finishedAt = Date.now();
@@ -197,7 +202,7 @@ export function createEngine({ brain, study = runStudy, resolve = resolveTarget,
       await saveProfile(updatedProfile(profile, {
         learned: result.profile,
         entry: { date, ref: s.target.ref, sha: s.target.headSha, tier: s.riskTier, verdict: result.verdict, scores: result.scores },
-      }));
+      }), home());
       await persist(s);
       return s;
     } catch (err) {
@@ -214,7 +219,11 @@ export function createEngine({ brain, study = runStudy, resolve = resolveTarget,
     return all.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20).map(publicView);
   }
 
-  return { create, get, open, answer, command, spoke, finish, list };
+  return {
+    create, get, open, answer, command, spoke, finish, list,
+    profile: () => loadProfile(home()),
+    clearProfile: () => clearProfile(home()),
+  };
 }
 
 /** What a front end may see. The briefing and scores stay private until the verdict. */

@@ -24,14 +24,16 @@ reactions. "I don't know" is a good answer: say "let me look", go read the code,
 come back. The point is to understand the change by the time you merge it.
 
 It's yours. It runs on your machine with your own Claude and voice credentials,
-and nothing is posted anywhere.
+and nothing is posted anywhere. If you'd rather not run it, **criti cloud** at
+https://criti.strikelabs.tech is the same engine, hosted: sign in with GitHub
+(a read-only GitHub App) and paste a PR link. It's an invite-only beta for now.
 
 ## Three ways in, one engine
 
 | Front end | What it is |
 |---|---|
-| **Web page** | `criti serve`, then open the link it prints. Voice, or typing. |
-| **Chrome extension** | A side panel on GitHub PR pages. When criti asks "what's going on in this file?", the diff scrolls to it. |
+| **Web page** | `criti serve`, then open the link it prints. Voice, or typing. Or sign in at criti cloud. |
+| **Chrome extension** | A side panel on GitHub PR pages, connected to criti cloud or to your own server. When criti asks "what's going on in this file?", the diff scrolls to it. |
 | **Claude Code skill** | `/criti` in a terminal, in text. Same persona, rubric and study brief. |
 
 The engine also learns how you explain. After each interview it notes your
@@ -102,8 +104,9 @@ npm run build:extension      # → dist/extension
 ```
 
 In Chrome: `chrome://extensions` → Developer mode → Load unpacked →
-`dist/extension`. Open the panel from the toolbar and paste the link
-`criti serve` printed. The first time you talk, Chrome asks for the microphone
+`dist/extension`. Open the panel from the toolbar, then either press **Sign in
+with GitHub** to use criti cloud, or open **Use your own server** and paste the
+link `criti serve` printed. The first time you talk, Chrome asks for the microphone
 in a tab, because side panels can't ask themselves.
 
 To publish it to the Chrome Web Store, see
@@ -130,6 +133,28 @@ interview: `look`, `skip`, `hint`, `status`, `stop`. Verdicts go to
 A voice interview costs roughly what the realtime model charges per minute of
 audio (around 7¢ a minute on `gpt-realtime`), plus a few cents of Claude per
 turn. The study is one Claude Code run.
+
+## Hosting criti for several people
+
+The engine does not assume one person on one machine; criti cloud is this code
+behind a thin multi-account layer. The seams it uses:
+
+- `createEngine({ home, resolve, study, checkoutFor })`: one engine per account,
+  each with its own home (sessions, verdicts, profile), its own way of resolving a
+  PR (`resolveTarget(input, { gh })` with that person's GitHub token), and its own
+  study runner.
+- `study(target, { bin, binArgs, env, cacheDir })`: run Claude Code through a
+  launcher (a sandbox), with an environment you choose instead of the server's,
+  and a clone cache per account.
+- `createApp({ authenticate, auth })`: `authenticate(req)` returns
+  `{ engine, account, mint, limits, hidePaths }` for a signed-in caller, or null;
+  `auth: { kind: 'github', signIn: '/auth/…' }` is what `/api/health` tells the
+  page, which then shows a sign-in link instead of asking for a token.
+- `voiceBudget(limit)`: a daily voice allowance per account, passed to `mintVoice`.
+
+The study is untrusted input on a shared server too: run it as a separate user,
+with only that account's cache and token visible, and with no route to your
+cloud's metadata service.
 
 ## Files
 

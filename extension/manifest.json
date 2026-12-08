@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "criti",
-  "version": "0.1.0",
-  "description": "Explain the PR out loud before you merge it. A side panel on GitHub pull requests, talking to your own criti server.",
+  "version": "0.2.0",
+  "description": "Explain the PR out loud before you merge it. A side panel on GitHub pull requests, talking to criti cloud or your own criti server.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon-16.png",
@@ -13,7 +13,8 @@
   "permissions": [
     "sidePanel",
     "storage",
-    "tabs"
+    "tabs",
+    "identity"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",

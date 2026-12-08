@@ -12,13 +12,18 @@
     <h1>criti</h1>
     <p class="tag">Explain the PR out loud before you merge it.</p>
     <p id="status" class="muted"></p>
+    <p id="account" class="muted" hidden><span id="account-name"></span> · <a id="sign-out" href="#">Sign out</a></p>
   </header>
 
   <main>
     <p id="error" class="error" hidden></p>
 
     <section id="view-locked" hidden>
-      <p>This page needs criti's token. Open the link <code>criti serve</code> printed, or run <code>criti token</code> to see it again.</p>
+      <p id="locked-token">This page needs criti's token. Open the link <code>criti serve</code> printed, or run <code>criti token</code> to see it again.</p>
+      <div id="locked-signin" hidden>
+        <p>Sign in with GitHub to start. criti reads the pull requests you point it at, and nothing else.</p>
+        <p><a id="sign-in" class="button" href="#">Sign in with GitHub</a></p>
+      </div>
     </section>
 
     <section id="view-start" hidden>
