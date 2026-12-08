@@ -52,4 +52,5 @@ under your control.
 
 ## Contact
 
-Questions: open an issue at https://github.com/MichaelNusair/criti/issues.
+Questions: email michael@michaelnusair.site, or open an issue at
+https://github.com/MichaelNusair/criti/issues.
