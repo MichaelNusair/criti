@@ -19,7 +19,8 @@ thorough and concrete — vague notes make for vague questions.
   if you need the whole tree, keep one partial clone per repo at
   `~/.claude/criti/cache/<owner>-<repo>`
   (`git clone --filter=blob:none https://github.com/<owner>/<repo> ~/.claude/criti/cache/<owner>-<repo>`,
-  or `git fetch` inside it if it already exists) and clone nowhere else.
+  with no other options, or `git fetch` inside it if it already exists) and
+  clone nowhere else. (criti's own server makes this clone for you.)
 - Do not run the test suite or build. Read CI results instead
   (`gh pr checks`, `gh run view`).
 - Cite `path:line` for every claim about code.

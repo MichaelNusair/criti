@@ -343,7 +343,28 @@ test('the study can only fetch from origin and clone from GitHub', () => {
   const args = studyArgs('/cache/ann');
   assert.ok(args.includes('/cache/ann'));
   const bash = args.filter((a) => a.startsWith('Bash(git fetch') || a.startsWith('Bash(git clone'));
-  assert.deepEqual(bash, ['Bash(git fetch)', 'Bash(git fetch origin:*)', 'Bash(git clone --filter=blob:none https://github.com/*)']);
+  assert.deepEqual(bash, ['Bash(git fetch)', 'Bash(git fetch origin:*)']);    // no clone: criti clones
+});
+
+test('criti makes the clone itself, with fixed arguments, or fetches into it', async () => {
+  const { cacheClone } = await import('../src/study.js');
+  const cacheDir = mkdtempSync(join(tmpdir(), 'criti-cache-'));
+  const calls = [];
+  const run = async (cmd, args) => { calls.push([cmd, ...args]); };
+  assert.equal(await cacheClone('acme/shop', { cacheDir, run }), join(cacheDir, 'acme-shop'));
+  const clone = calls[0];
+  assert.ok(clone.includes('--no-checkout') && clone.includes('--filter=blob:none'));
+  assert.equal(clone.at(-2), 'https://github.com/acme/shop.git');
+  assert.ok(clone.includes('core.hooksPath=/dev/null'));
+  assert.equal(await cacheClone('acme/../etc', { cacheDir, run }), null);
+  assert.equal(await cacheClone('x/--upload-pack=sh', { cacheDir, run }), null);
+  assert.equal(calls.length, 1);
+  const { mkdirSync: mk } = await import('node:fs');
+  mk(join(cacheDir, 'acme-shop', '.git'), { recursive: true });
+  calls.length = 0;
+  await cacheClone('acme/shop', { cacheDir, run });
+  assert.deepEqual(calls[0].slice(-4), ['-C', join(cacheDir, 'acme-shop'), 'fetch', '--quiet', 'origin'].slice(-4));
+  assert.equal(await cacheClone('acme/shop', { cacheDir, run: async () => { throw new Error('no access'); } }), null);
 });
 
 test('a study can run through a launcher, with its own environment and cache', async () => {
@@ -352,7 +373,7 @@ test('a study can run through a launcher, with its own environment and cache', a
   // Stands in for a sandbox launcher: echoes what it was given as the briefing.
   const fake = "let i='';process.stdin.on('data',d=>i+=d).on('end',()=>{const a=process.argv.slice(1);"
     + "console.log(JSON.stringify({type:'result',result:'RISK TIER: high\\n'+JSON.stringify({token:process.env.GH_TOKEN,cwd:process.cwd(),addDir:a[a.indexOf('--add-dir')+1],prompt:i.length>0})}))})";
-  const { briefing, riskTier } = await study(TARGET, { bin: process.execPath, binArgs: ['-e', fake, '--'], env: { GH_TOKEN: 'gho_ann' }, cacheDir });
+  const { briefing, riskTier } = await study(TARGET, { bin: process.execPath, binArgs: ['-e', fake, '--'], env: { GH_TOKEN: 'gho_ann' }, cacheDir, clone: async () => null });
   const seen = JSON.parse(briefing.split('\n')[1]);
   assert.equal(riskTier, 'high');
   assert.deepEqual(seen, { token: 'gho_ann', cwd: cacheDir, addDir: cacheDir, prompt: true });

