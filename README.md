@@ -75,8 +75,11 @@ Credentials, from the environment:
 
 | For | Set |
 |---|---|
-| Claude (the brain) | `ANTHROPIC_API_KEY`, an `ant auth login` profile, or `CLAUDE_CODE_USE_BEDROCK=1` with AWS credentials |
+| Claude (the brain) | Nothing: by default it runs through Claude Code's own login, like the study. Or `ANTHROPIC_API_KEY` (or `CRITI_BRAIN=anthropic` with an `ant auth login` profile) for the API directly, a little faster per turn, or `CLAUDE_CODE_USE_BEDROCK=1` with AWS credentials |
 | The voice | `OPENAI_API_KEY`, or `AZURE_REALTIME_ENDPOINT`, `AZURE_REALTIME_KEY`, `AZURE_REALTIME_DEPLOYMENT` |
+
+To set them once for every run, put them in `~/.criti/env`, one `NAME=value`
+per line (keep it `chmod 600`). Variables already set in the environment win.
 
 Without a voice key, criti interviews you in text.
 

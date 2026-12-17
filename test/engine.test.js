@@ -378,3 +378,12 @@ test('a study can run through a launcher, with its own environment and cache', a
   assert.equal(riskTier, 'high');
   assert.deepEqual(seen, { token: 'gho_ann', cwd: cacheDir, addDir: cacheDir, prompt: true });
 });
+
+test('brain: Claude Code login unless an API key or Bedrock is set', async () => {
+  const { brainConfig } = await import('../src/brain.js');
+  assert.equal(brainConfig({}).provider, 'claude-code');
+  assert.equal(brainConfig({ ANTHROPIC_API_KEY: 'k' }).provider, 'anthropic');
+  assert.equal(brainConfig({ CRITI_BRAIN: 'anthropic' }).provider, 'anthropic');
+  assert.equal(brainConfig({ CLAUDE_CODE_USE_BEDROCK: '1' }).provider, 'bedrock');
+  assert.equal(brainConfig({ ANTHROPIC_API_KEY: 'k', CRITI_BRAIN: 'claude-code' }).provider, 'claude-code');
+});
