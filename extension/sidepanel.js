@@ -18,6 +18,8 @@ let session = null;
 let interview = null;
 let debrief = null;
 let poller = null;
+/** The tab this panel belongs to (background.js opens one panel per tab). */
+const OWN_TAB = Number(new URLSearchParams(location.search).get('tab')) || null;
 
 const show = (name) => { for (const v of VIEWS) $(`#view-${v}`).hidden = v !== name; $('#error').hidden = true; };
 const fail = (m) => { $('#error').textContent = m; $('#error').hidden = false; };
@@ -65,10 +67,12 @@ $('#save').onclick = async () => {
 };
 $('#settings').onclick = (e) => { e.preventDefault(); show('setup'); if (server) $('#link').value = `${server.base}#token=${server.token}`; };
 
-/** Which PR the current tab is on, and whether there is a session for it already. */
+/** Which PR this panel's tab is on, and whether there is a session for it already. */
 async function followTab() {
   if (interview || debrief) return;           // never switch away mid-conversation
-  const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const active = OWN_TAB
+    ? await chrome.tabs.get(OWN_TAB).catch(() => null)
+    : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
   const pr = active?.url?.match(PR)?.[0] || null;
   tab = { id: active?.id, pr };
   if (!api) return;
@@ -82,8 +86,9 @@ async function followTab() {
   $('#start').hidden = false;
   $('#not-pr').hidden = true;
 }
-chrome.tabs.onActivated.addListener(followTab);
-chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url) followTab(); });
+// A panel follows only its own tab: switching tabs shows that tab's panel instead.
+if (!OWN_TAB) chrome.tabs.onActivated.addListener(followTab);
+chrome.tabs.onUpdated.addListener((id, info) => { if (info.url && (!OWN_TAB || id === OWN_TAB)) followTab(); });
 
 $('#start').onclick = async () => {
   try {

@@ -10,6 +10,13 @@ import { createBrain, brainConfig } from '../src/brain.js';
 import { startServer, loadToken } from '../src/server.js';
 import { voiceProvider, checkVoice } from '../src/voice.js';
 import { critiHome } from '../src/paths.js';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+// Keys you want every run to have (OPENAI_API_KEY, …) can live in ~/.criti/env.
+// Variables already set in the environment win.
+const envFile = join(critiHome(), 'env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -34,10 +41,13 @@ if (values.help || !['serve', 'token'].includes(command)) {
 
 Environment:
   OPENAI_API_KEY         the voice (or AZURE_REALTIME_ENDPOINT/_KEY/_DEPLOYMENT)
-  ANTHROPIC_API_KEY      the brain, or CLAUDE_CODE_USE_BEDROCK=1 for Bedrock
+  ANTHROPIC_API_KEY      the brain via the API (default: Claude Code's own login),
+                         or CLAUDE_CODE_USE_BEDROCK=1 for Bedrock
   CRITI_HOME             where sessions, verdicts and your profile live (~/.criti)
   CRITI_PUBLIC_URL       the address to print, if you reach criti through a proxy
-  CRITI_REPOS            colon-separated directories holding local checkouts`);
+  CRITI_REPOS            colon-separated directories holding local checkouts
+
+Any of these can also go in \$CRITI_HOME/env, one NAME=value per line.`);
   process.exit(values.help ? 0 : 1);
 }
 

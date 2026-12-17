@@ -281,3 +281,12 @@ test('the page uses only relative URLs, so it works behind a path prefix', () =>
     assert.doesNotMatch(text, /(href|src)="\/|fetch\(['"`]\/|['"`]\/api\//, f);
   }
 });
+
+test('brain: Claude Code login unless an API key or Bedrock is set', async () => {
+  const { brainConfig } = await import('../src/brain.js');
+  assert.equal(brainConfig({}).provider, 'claude-code');
+  assert.equal(brainConfig({ ANTHROPIC_API_KEY: 'k' }).provider, 'anthropic');
+  assert.equal(brainConfig({ CRITI_BRAIN: 'anthropic' }).provider, 'anthropic');
+  assert.equal(brainConfig({ CLAUDE_CODE_USE_BEDROCK: '1' }).provider, 'bedrock');
+  assert.equal(brainConfig({ ANTHROPIC_API_KEY: 'k', CRITI_BRAIN: 'claude-code' }).provider, 'claude-code');
+});
